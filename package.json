@@ -1,0 +1,29 @@
+{
+  "name": "dsh-goals-alignment",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Session-local commitments, non-blocking pre-completion reminders and human review for DSH goals.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/masszhou/dsh-goals-alignment.git"
+  },
+  "engines": { "dsh": "^0.3.0-rc.4" },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": ["index.js", "history.js", "policy.js", "client.js", "cordis.patch.yml", "locale/*.json", "icon.svg"],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+    }
+  },
+  "dependencies": { "zod": "4.6.6" }
+}
