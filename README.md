@@ -2,6 +2,13 @@
 
 在 DSH 会话顶部打开 **Report** 旁的 **Goals**（中文界面为「目标」）。窗口较窄时请打开标签栏的 **更多（…）**。插件把用户输入、Agent 最初承诺、原生目标状态、Agent 复核说明和人工审阅分开。**已标记完成不代表人工认可。**
 
+## 0.2 可视化审阅
+
+- **先对照承诺和结果。** 首屏左侧始终是最初承诺，若目标有变化，下面列出所选版本的目标。右侧显示该版本的模型自评、复核结论和依据。长文本可原位展开。没有自评时不猜测达成状态；未标记的交付仅作摘录。DSH 停止原因另列，不替代模型结论。若之前的停止有复核记录，可跳转查看对应版本。
+- **再看矩阵。** 「全部目标」每个目标一行，显示最初承诺和最新版本的状态。其余筛选按每次完成或受阻声明计数。同一个目标受阻、恢复又完成会产生两次独立审阅，所以声明数不一定等于目标数。正在收尾的记录不提前计入待审阅，浏览器无法读取的决定单列。
+- **核对三种判断。** DSH 标记完成用蓝色；Agent 自评和人工审阅分列。若 DSH 已标记完成但自评为部分达成、未达成或无法确认，或 DSH 受阻但自评为已达成，看板标记「不一致」。这只对比显式字段，不判定谁正确。认可受阻说明不代表目标成功。
+- **查版本和依据。** 竖向时间线最新在上，点击节点切换对照版本。「查看目标差异」以红色和绿色分别显示变更前后，计数不含只调整轮次上限的修改。超长差异会降级为整段对照；可见摘录相同不代表原文相同。用户原文、复核说明、交付消息、备注默认折叠。旧版本的人工决定仍归属于原来的声明。
+
 ## 工作方式
 
 1. 在主会话创建原生 Ongoing Goal，或用 `/goal` 指定目标。插件从当前 Session 日志重建承诺、可行性、版本、暂停、恢复、完成、阻塞和清除记录。它不把普通聊天、Timeline 子任务或子 Agent 另算为目标。
@@ -16,10 +23,14 @@ Agent 在公开文本中使用独立段落，标题和冒号可用中文或英�
 ```text
 目标可行性：可以自动生成制品。能否无人值守发布，取决于外部系统是否要求人工批准。
 
-目标复核：未达成。制品生成测试通过；发布仍需人工批准，未验证全自动交付。尚不清楚能否更改审批要求。
+目标自评：部分达成
+目标复核结论：制品已生成，发布仍需人工批准。
+目标复核：制品生成测试通过；未验证全自动交付。尚不清楚能否更改审批要求。
 ```
 
-英文标记为 `Goal feasibility:` 和 `Goal review:`。标题应从行首开始，不放在引用或代码块里。插件提取标记后的连续段落，到空行、新标题、引用或代码块结束。其余内容可在交付消息中查看。插件不分析私有推理，不从措辞推断成功或安全护栏。复核缺失只表示未记录到对应标记。
+创建时提供可行性，收尾时在同一条公开回复中按行写出自评、结论和复核说明。中文自评只接受「已达成」「部分达成」「未达成」「无法确认」。英文标记为 `Goal feasibility:`、`Goal assessment:`（`Achieved`、`Partial`、`Not achieved`、`Uncertain`）、`Goal conclusion:` 和 `Goal review:`。自评重复或不在上述选项中视为未提供，不根据正文猜测。
+
+标题应从行首开始，不放在引用或代码块里。结论取标记所在行；复核说明取标记后的连续段落，到空行、新标题、引用或代码块结束。其余内容可在交付消息中查看。插件不分析私有推理，不从措辞推断成功或安全护栏。复核缺失只表示未记录到对应标记。
 
 ## 边界与数据
 
@@ -32,7 +43,7 @@ Agent 在公开文本中使用独立段落，标题和冒号可用中文或英�
 
 ## 安装和验证
 
-针对 DSH Web `0.3.0-rc.4`。添加 [DSH 插件索引](https://github.com/masszhou/dsh-plugin-index) 后，在「插件 → 发现」中搜索「目标对齐」并安装。插件按 DSH 配置生效，不是仅对安装时所在的会话生效。
+针对 DSH Web `0.3.0-rc.4`。若 [DSH 插件索引](https://github.com/masszhou/dsh-plugin-index) 已包含所需版本，可在「插件 → 发现」中搜索「目标对齐」并安装。插件按 DSH 配置生效，不是仅对安装时所在的会话生效。
 
 本地开发时先在仓库中运行 `npm ci --ignore-scripts`。通过 **Plugins → Add plugin** 选择本地目录，启用后打开新会话。无需单独构建前端。
 
@@ -48,4 +59,4 @@ DSH_CHECKOUT=/opt/dsh node --test
 
 ## English
 
-Open **Goals** next to **Report**. Compare the original commitment, input at creation, revisions and final delivery. A native completion is a claim, not human acceptance. The executing agent can report non-completion; the plugin cannot compel a review or diagnose an undisclosed restriction. Notes and decisions stay in this browser, not in the agent's prompt. They are local annotations, not authorizations. The plugin does not schedule retries or run another model.
+Open **Goals** next to **Report**. The first filter counts goals, while the other filters count individual completion and block records. Select a row or timeline revision to see the agent's conclusion, compare changed text and expand evidence. A native completion is a claim, not human acceptance. The executing agent can report non-completion; the plugin cannot compel a review or diagnose an undisclosed restriction. Notes and decisions stay in this browser, not in the agent's prompt. They are local annotations, not authorizations. The plugin does not schedule retries or run another model.

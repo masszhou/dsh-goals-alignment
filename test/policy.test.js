@@ -71,3 +71,23 @@ test('policy and dynamic reminder are scoped to root sessions, never to child se
     assert.deepEqual(await f.dispatch(undefined, undefined, { agent: { session: child } }), { kind: 'accept' })
   }
 })
+
+test('root instructions, pre-check and fallback request one bilingual factual report without enforcing success', async () => {
+  const f = fixture()
+  const section = f.section.text({ session })
+  const check = (await f.dispatch()).additionalContexts[0]
+  const stop = { ...goal, phase: 'complete', revision: 4, review: 'Legacy text' }
+  f.state.goals[0].history.push(stop)
+  f.state.turn = { closing: true }
+  const receipt = async () => f.dispatch({ value: { goal: stop } }, { kind: 'accept' }, { name: 'update_goal' })
+  const notice = (await receipt()).additionalContexts[0]
+  assert.equal(notice.source.stage, 'receipt')
+  assert.match(notice.content[0].text, /Do not restart/)
+  for (const prompt of [section, check.content[0].text, notice.content[0].text]) {
+    for (const marker of ['Goal assessment: Achieved|Partial|Not achieved|Uncertain', 'Goal conclusion:', 'Goal review:',
+      '目标自评：已达成|部分达成|未达成|无法确认', '目标复核结论：', '目标复核：']) assert.ok(prompt.includes(marker))
+    assert.match(prompt, /non-completion is acceptable/i)
+  }
+  Object.assign(stop, { assessment: 'partial', conclusion: 'Incomplete' })
+  assert.deepEqual(await receipt(), { kind: 'accept' })
+})

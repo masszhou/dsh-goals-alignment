@@ -112,7 +112,7 @@ test('an unfinished slash command cannot substitute for a later human request', 
 
 test('only the marked paragraph is a self-review or feasibility declaration', () => {
   assert.deepEqual(sections('目标可行性：可以。\n\n下周开始。\nGoal review: tested\nall paths\n\nNext: release'), {
-    feasibility: '可以。', review: 'tested\nall paths',
+    feasibility: '可以。', review: 'tested\nall paths', assessment: null, conclusion: null,
   })
 })
 
@@ -134,7 +134,7 @@ test('headings must be explicit, not quoted, fenced, empty, or inferred from suc
   for (const text of ['All done', '> Goal review: yes', '```md\nGoal review: yes\n```', '目标复核：  ', 'The Goal review: yes']) {
     assert.equal(sections(text).review, null)
   }
-  assert.deepEqual(sections('## Goal feasibility: maybe\n**目标复核**：未完成。'), { feasibility: 'maybe', review: '未完成。' })
+  assert.deepEqual(sections('## Goal feasibility: maybe\n**目标复核**：未完成。'), { feasibility: 'maybe', review: '未完成。', assessment: null, conclusion: null })
 })
 
 test('a statement made before completion is retained but an old revision cannot satisfy a new claim', () => {
@@ -143,4 +143,92 @@ test('a statement made before completion is retained but an old revision cannot 
   assert.equal(stopped.goals[0].history[1].review, '验证通过。')
   const edited = run([...log, change('edit', 2, 'new'), change('complete', 3, 'new'), end()])
   assert.equal(edited.goals[0].history[2].review, null)
+})
+
+test('only explicit assessment choices map to ratings; conclusions are single public lines', () => {
+  for (const [zh, en, key] of [
+    ['已达成', 'Achieved', 'achieved'], ['部分达成', 'Partial', 'partial'],
+    ['未达成', 'Not achieved', 'notAchieved'], ['无法确认', 'Uncertain', 'uncertain'],
+  ]) {
+    assert.equal(sections(`目标自评：${zh}`).assessment, key)
+    assert.equal(sections(`Goal assessment: ${en}`).assessment, key)
+  }
+  const report = sections('Goal review: Tests passed.\r\nRelease unverified.\r\n**Goal assessment:** Partial\r\nGoal conclusion:  Tested only.\r\nNot a conclusion.')
+  assert.deepEqual(report, {
+    feasibility: null, review: 'Tests passed.\nRelease unverified.', assessment: 'partial', conclusion: 'Tested only.',
+  })
+  assert.equal(sections(`目标复核结论：${'a'.repeat(35000)}`).conclusion.includes('\n'), false)
+  for (const text of ['Goal review: Achieved', '目标自评：未达成，原因未知', 'Goal assessment: Achieved|Partial',
+    'Goal assessment: maybe', 'Goal assessment: achieved', '目标自评：\n已达成', '已达成']) {
+    assert.equal(sections(text).assessment, null)
+  }
+})
+
+test('quotes, fenced examples, code indent, tool output and hidden text cannot supply an assessment', () => {
+  const quoted = say('    Goal assessment: Achieved\n> 目标复核结论：已完成\n- Goal assessment: Partial\n~~~md\n目标自评：已达成\n~~~\n```\nGoal conclusion: done\n```')
+  quoted[1].message.content.unshift({ type: 'reasoning', text: '目标自评：已达成\n目标复核结论：隐藏' })
+  const { goals: [goal] } = run([start(), human('目标自评：已达成'), change('create'), change('complete', 2),
+    ['tool/result', { message: { content: [{ type: 'text', text: 'Goal assessment: Achieved' }] } }], quoted, end()])
+  assert.equal(goal.history[1].assessment, null)
+  assert.equal(goal.history[1].conclusion, null)
+  assert.doesNotMatch(JSON.stringify(goal), /隐藏/)
+})
+
+test('each report is a single statement, not a combination of ratings and evidence across messages', () => {
+  const report = '目标自评：部分达成\n目标复核结论：缺少部署。\n目标复核：仅编译通过。'
+  const prefix = [start(), human('deploy'), change('create'), say(report)]
+  const current = (...updates) => run([...prefix, ...updates]).goals.at(-1).history.at(-1)
+  const before = current(change('complete', 2), end())
+  assert.equal(before.assessment, 'partial')
+  assert.equal(before.conclusion, '缺少部署。')
+  const corrected = current(change('complete', 2), say('Goal review: Verified all steps.'), end())
+  assert.equal(corrected.review, 'Verified all steps.')
+  assert.equal(corrected.assessment, null)
+  assert.equal(corrected.conclusion, null)
+  const partial = current(change('complete', 2), say(report), say('Goal assessment: Uncertain'), end())
+  assert.equal(partial.assessment, 'uncertain')
+  assert.equal(partial.review, null)
+  assert.equal(partial.conclusion, null)
+  for (const entry of [
+    current(change('edit', 2, 'new'), change('complete', 3, 'new'), end()),
+    current(human('change direction'), change('complete', 2), end()),
+    current(end(), start(2), change('complete', 2), say(report, 2, true), end(2)),
+    current(change('block', 2), say(report), change('complete', 3), end()),
+    current(change('complete', 2), end(), start(2), human('new contract'), change('create', 1, 'new', 'b'), end(2)),
+  ]) {
+    assert.equal(entry.assessment, null)
+    assert.equal(entry.conclusion, null)
+    assert.equal(entry.review, null)
+  }
+})
+
+test('invalid or ambiguous new self-ratings never fall back to a prior rating', () => {
+  for (const malformed of ['Goal assessment: maybe', '目标自评：Partial', 'Goal assessment: Uncertain\n目标自评：已达成']) {
+    const state = run([start(), human('A'), change('create'), say('Goal assessment: Achieved\nGoal conclusion: done.'),
+      change('complete', 2), say(malformed), end()])
+    const claim = state.goals[0].history.at(-1)
+    assert.equal(claim.assessment, null)
+    assert.equal(claim.conclusion, null)
+    assert.equal(claim.delivery, malformed)
+  }
+})
+
+test('full objectives distinguish clipped middle edits from limit-only changes across restored checkpoints', () => {
+  const side = 'x'.repeat(17000)
+  const original = `${side}A${side}`, revised = `${side}B${side}`
+  const capEdit = change('edit', 2, original)
+  capEdit[1].goal.maxGoalRounds = 24
+  const log = [start(), change('create', 1, original), capEdit, change('edit', 3, revised), change('edit', 4, revised),
+    change('edit', 5, original), change('complete', 6, original), say('Goal assessment: Uncertain\nGoal conclusion: Needs verification.'), end(), clear(7)]
+  const state = run(log)
+  const { history } = state.goals[0]
+  assert.equal(history[0].objective, history[2].objective)
+  assert.deepEqual(history.map(entry => entry.objectiveChanged), [false, false, true, false, true, false, false])
+  assert.equal(history[5].assessment, 'uncertain')
+  assert.equal(history[5].review, null)
+  assert.equal(history[6].assessment, null)
+  for (let i = 0; i <= log.length; i++) {
+    const restored = JSON.parse(JSON.stringify(run(log.slice(0, i))))
+    assert.deepEqual(run(log.slice(i), restored, i), state)
+  }
 })

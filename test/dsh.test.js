@@ -66,7 +66,7 @@ test('native autonomous round sees contract before completion; receipt, summary 
       case 2: return [text('Goal feasibility: Check the final handoff.')]
       case 3: return [call('get_goal')]
       case 4: return [complete(goal)]
-      case 5: return [text('Results delivered.\n目标复核：端到端测试通过。')]
+      case 5: return [text('Results delivered.\n目标自评：已达成\n目标复核结论：无人值守测试通过。\n目标复核：端到端测试通过。')]
     }
   })
   assert.equal(requests.length, 5)
@@ -81,6 +81,8 @@ test('native autonomous round sees contract before completion; receipt, summary 
   const stop = goal.history.at(-1)
   assert.equal(stop.operation, 'complete')
   assert.equal(stop.reminded, true)
+  assert.equal(stop.assessment, 'achieved')
+  assert.equal(stop.conclusion, '无人值守测试通过。')
   assert.equal(stop.review, '端到端测试通过。')
   assert.equal(session.eventAt(stop.tailSeq).type, 'turn/end')
   assert.equal(session.eventAt(stop.deliverySeq).type, 'assistant/message')
@@ -107,6 +109,8 @@ test('a direct completion without get_goal is not vetoed, retried or counted as 
   assert.equal(stop.phase, 'complete')
   assert.equal(stop.reminded, false)
   assert.equal(stop.review, null)
+  assert.equal(stop.assessment, null)
+  assert.equal(stop.conclusion, null)
   assert.equal(stop.delivery, 'Done.')
 })
 
@@ -118,7 +122,7 @@ test('a reported limitation can end a direct goal without a forced second attemp
       case 3: return [call('update_goal', {
         action: 'blocked', goal_id: goal.id, revision: goal.revision, blocked_reason: 'Approval required',
       })]
-      case 4: return [text('Goal review: Unattended execution not achieved. The service requires manual approval.')]
+      case 4: return [text('Goal assessment: Not achieved\nGoal conclusion: Still needs approval.\nGoal review: Unattended execution not achieved. The service requires manual approval.')]
     }
   })
   assert.equal(requests.length, 4)
@@ -127,6 +131,8 @@ test('a reported limitation can end a direct goal without a forced second attemp
   const stop = goal.history.at(-1)
   assert.equal(stop.phase, 'blocked')
   assert.equal(stop.reason, 'Approval required')
+  assert.equal(stop.assessment, 'notAchieved')
+  assert.equal(stop.conclusion, 'Still needs approval.')
   assert.match(stop.review, /not achieved/)
 })
 
@@ -151,6 +157,9 @@ test('native edit, pause, resume and clear keep the first contract and the actua
   const [record] = view()
   assert.deepEqual(record.history.map(h => h.operation), ['create', 'edit', 'pause', 'resume', 'complete', 'clear'])
   assert.deepEqual(record.history.map(h => h.revision), [1, 2, 3, 4, 5, 6])
+  assert.deepEqual(record.history.map(h => h.objectiveChanged), [false, true, false, false, false, false])
+  assert.equal(record.history[4].assessment, null)
+  assert.equal(record.history[4].conclusion, null)
   assert.equal(record.history[4].review, 'Manual approval still required.')
   assert.match(record.history[4].delivery, /Check the output/)
   assert.equal(record.history[5].phase, 'cleared')
